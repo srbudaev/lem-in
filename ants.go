@@ -87,7 +87,17 @@ func simulateMovement(colony *Colony, paths []*Path) []Turn {
 		currentTurn := Turn{Moves: make([]Move, 0)}
 		antsFinished := 0
 
-		// Process each ant in reverse order to prioritize ants that started earlier
+		// Track room occupancy and tunnel usage for this turn
+		occupiedRooms := make(map[*Room]bool)
+		usedTunnels := make(map[string]bool) // Track tunnels used this turn
+
+		for _, ant := range ants {
+			if !ant.Done && ant.Position != colony.Start && ant.Position != colony.End {
+				occupiedRooms[ant.Position] = true
+			}
+		}
+
+		// Process each ant
 		for i := len(ants) - 1; i >= 0; i-- {
 			ant := ants[i]
 			if ant.Done {
@@ -97,20 +107,33 @@ func simulateMovement(colony *Colony, paths []*Path) []Turn {
 
 			// Try to move ant
 			if ant.PathIdx < len(ant.Path.Rooms)-1 {
+				currentRoom := ant.Position
 				nextRoom := ant.Path.Rooms[ant.PathIdx+1]
 
-				// Check if move is possible
+				// Create tunnel ID (always order rooms lexicographically for consistency)
+				tunnelID := createTunnelID(currentRoom, nextRoom)
+
+				// Check if move is possible (room is not occupied and tunnel is not used)
 				canMove := true
 				if nextRoom != colony.End {
-					for _, otherAnt := range ants {
-						if otherAnt != ant && otherAnt.Position == nextRoom {
-							canMove = false
-							break
-						}
+					if occupiedRooms[nextRoom] {
+						canMove = false
 					}
+				}
+				if usedTunnels[tunnelID] {
+					canMove = false
 				}
 
 				if canMove {
+					// Update room occupancy and tunnel usage
+					if ant.Position != colony.Start && ant.Position != colony.End {
+						delete(occupiedRooms, ant.Position)
+					}
+					if nextRoom != colony.End {
+						occupiedRooms[nextRoom] = true
+					}
+					usedTunnels[tunnelID] = true
+
 					// Move ant
 					ant.Position = nextRoom
 					ant.PathIdx++
@@ -147,4 +170,12 @@ func simulateMovement(colony *Colony, paths []*Path) []Turn {
 	}
 
 	return turns
+}
+
+// createTunnelID creates a unique identifier for a tunnel between two rooms
+func createTunnelID(room1, room2 *Room) string {
+	if room1.Name < room2.Name {
+		return room1.Name + "-" + room2.Name
+	}
+	return room2.Name + "-" + room1.Name
 }
